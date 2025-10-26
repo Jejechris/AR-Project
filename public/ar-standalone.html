@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AR Project - WebXR</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            overflow: hidden;
+        }
+
+        #ar-container {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+        }
+
+        #ar-canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        #ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 1000;
+        }
+
+        .ui-panel {
+            position: absolute;
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            padding: 15px;
+            border-radius: 10px;
+            pointer-events: auto;
+            backdrop-filter: blur(10px);
+        }
+
+        #status-panel {
+            top: 20px;
+            left: 20px;
+            min-width: 200px;
+        }
+
+        #controls-panel {
+            bottom: 20px;
+            left: 20px;
+            display: flex;
+            gap: 10px;
+        }
+
+        .btn {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: background 0.3s;
+        }
+
+        .btn:hover {
+            background: #45a049;
+        }
+
+        .btn:disabled {
+            background: #666;
+            cursor: not-allowed;
+        }
+
+        #instructions {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+            color: white;
+            background: rgba(0, 0, 0, 0.8);
+            padding: 30px;
+            border-radius: 15px;
+            max-width: 400px;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        #loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            color: white;
+            font-size: 18px;
+        }
+
+        .warning {
+            background: rgba(255, 193, 7, 0.9);
+            color: #000;
+            padding: 15px;
+            border-radius: 10px;
+            margin: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div id="ar-container">
+        <canvas id="ar-canvas"></canvas>
+        
+        <div id="ui-overlay">
+            <div id="status-panel" class="ui-panel">
+                <h3>AR Status</h3>
+                <div id="status-text">Initializing...</div>
+                <div id="device-info"></div>
+            </div>
+
+            <div id="controls-panel" class="ui-panel">
+                <button id="start-ar-btn" class="btn">Start AR</button>
+                <button id="add-cube-btn" class="btn" disabled>Add Cube</button>
+                <button id="add-sphere-btn" class="btn" disabled>Add Sphere</button>
+                <button id="clear-objects-btn" class="btn" disabled>Clear All</button>
+            </div>
+
+            <div id="instructions" class="ui-panel">
+                <h2>🎯 AR Project</h2>
+                <p>Welcome to the AR Experience!</p>
+                <p>Click "Start AR" to begin your augmented reality journey.</p>
+                <p>You can add 3D objects and interact with them in real space.</p>
+                <div class="warning">
+                    <strong>⚠️ Note:</strong> This app requires HTTPS and WebXR support. 
+                    For best experience, use Chrome on Android or Chrome/Edge on desktop.
+                </div>
+            </div>
+
+            <div id="loading" class="hidden">
+                <div>Loading AR Experience...</div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        // AR App Class
+        class ARApp {
+            constructor() {
+                this.scene = null;
+                this.camera = null;
+                this.renderer = null;
+                this.controller = null;
+                this.reticle = null;
+                this.arObjects = [];
+                this.isARSession = false;
+                this.hitTestSource = null;
+                this.hitTestSourceRequested = false;
+                
+                this.init();
+            }
+
+            async init() {
+                try {
+                    await this.setupScene();
+                    await this.setupAR();
+                    this.setupUI();
+                    this.animate();
+                } catch (error) {
+                    console.error('Failed to initialize AR app:', error);
+                    this.updateStatus('❌ Failed to initialize: ' + error.message);
+                    this.showErrorInstructions(error);
+                }
+            }
+
+            showErrorInstructions(error) {
+                const instructions = document.getElementById('instructions');
+                instructions.innerHTML = `
+                    <h2>⚠️ Initialization Error</h2>
+                    <p>Error: ${error.message}</p>
+                    <div class="warning">
+                        <strong>Common Solutions:</strong><br>
+                        • Enable WebXR flags in browser<br>
+                        • Use HTTPS connection<br>
+                        • Check camera permissions<br>
+                        • Try different browser
+                    </div>
+                    <div class="info">
+                        <strong>Fallback:</strong> <a href="demo.html" style="color: #4CAF50;">Try 3D Demo</a>
+                    </div>
+                `;
+            }
+
+            async setupScene() {
+                // Create scene
+                this.scene = new THREE.Scene();
+                
+                // Create camera
+                this.camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.01, 1000);
+                
+                // Create renderer
+                this.renderer = new THREE.WebGLRenderer({ 
+                    antialias: true, 
+                    alpha: true,
+                    canvas: document.getElementById('ar-canvas')
+                });
+                this.renderer.setSize(window.innerWidth, window.innerHeight);
+                this.renderer.setPixelRatio(window.devicePixelRatio);
+                this.renderer.outputEncoding = THREE.sRGBEncoding;
+                this.renderer.shadowMap.enabled = true;
+                this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+                this.renderer.xr.enabled = true;
+
+                // Add lighting
+                const ambientLight = new THREE.AmbientLight(0x404040, 0.4);
+                this.scene.add(ambientLight);
+                
+                const directionalLight = new THREE.DirectionalLight(0xffffff, 0.8);
+                directionalLight.position.set(10, 10, 5);
+                directionalLight.castShadow = true;
+                this.scene.add(directionalLight);
+
+                // Create reticle for AR placement
+                this.createReticle();
+
+                // Handle window resize
+                window.addEventListener('resize', () => {
+                    this.camera.aspect = window.innerWidth / window.innerHeight;
+                    this.camera.updateProjectionMatrix();
+                    this.renderer.setSize(window.innerWidth, window.innerHeight);
+                });
+
+                this.updateStatus('Scene initialized successfully');
+            }
+
+            createReticle() {
+                const geometry = new THREE.RingGeometry(0.1, 0.2, 32);
+                const material = new THREE.MeshBasicMaterial({ 
+                    color: 0xffffff, 
+                    transparent: true, 
+                    opacity: 0.8 
+                });
+                this.reticle = new THREE.Mesh(geometry, material);
+                this.reticle.matrixAutoUpdate = false;
+                this.reticle.visible = false;
+                this.scene.add(this.reticle);
+            }
+
+            async setupAR() {
+                // Check HTTPS requirement
+                if (location.protocol !== 'https:' && location.hostname !== 'localhost') {
+                    this.updateStatus('❌ HTTPS required for WebXR');
+                    this.showHTTPSInstructions();
+                    return;
+                }
+
+                // Check WebXR support with detailed error messages
+                if (!navigator.xr) {
+                    this.updateStatus('❌ WebXR not supported in this browser');
+                    this.showWebXRInstructions();
+                    return;
+                }
+
+                // Check AR support with better error handling
+                try {
+                    const isSupported = await navigator.xr.isSessionSupported('immersive-ar');
+                    if (!isSupported) {
+                        this.updateStatus('❌ AR not supported on this device');
+                        this.showARInstructions();
+                        return;
+                    }
+                } catch (error) {
+                    this.updateStatus('❌ Error checking AR support: ' + error.message);
+                    this.showARInstructions();
+                    return;
+                }
+
+                // Create AR button
+                const arButton = this.createARButton();
+                document.body.appendChild(arButton);
+
+                // Handle AR session start
+                this.renderer.xr.addEventListener('sessionstart', () => {
+                    this.isARSession = true;
+                    this.updateStatus('AR Session Started');
+                    this.updateControls(true);
+                    document.getElementById('instructions').classList.add('hidden');
+                });
+
+                // Handle AR session end
+                this.renderer.xr.addEventListener('sessionend', () => {
+                    this.isARSession = false;
+                    this.updateStatus('AR Session Ended');
+                    this.updateControls(false);
+                    document.getElementById('instructions').classList.remove('hidden');
+                });
+
+                this.updateStatus('✅ AR setup complete. Ready to start!');
+                this.showBrowserInfo();
+            }
+
+            showBrowserInfo() {
+                const deviceInfo = document.getElementById('device-info');
+                const userAgent = navigator.userAgent;
+                const isMobile = /Android|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(userAgent);
+                const isChrome = /Chrome/.test(userAgent);
+                const isEdge = /Edg/.test(userAgent);
+                
+                deviceInfo.innerHTML = `
+                    <small>
+                        Browser: ${isChrome ? 'Chrome' : isEdge ? 'Edge' : 'Other'}<br>
+                        Device: ${isMobile ? 'Mobile' : 'Desktop'}<br>
+                        Protocol: ${location.protocol}<br>
+                        WebXR: ${navigator.xr ? '✅' : '❌'}
+                    </small>
+                `;
+            }
+
+            showWebXRInstructions() {
+                const instructions = document.getElementById('instructions');
+                instructions.innerHTML = `
+                    <h2>🔧 WebXR Setup Required</h2>
+                    <p>Your browser doesn't support WebXR yet.</p>
+                    <div class="warning">
+                        <strong>Chrome/Edge Setup:</strong><br>
+                        1. Go to <code>chrome://flags/</code> or <code>edge://flags/</code><br>
+                        2. Search for "WebXR"<br>
+                        3. Enable "WebXR Incubations"<br>
+                        4. Restart browser<br>
+                        5. Use HTTPS (localhost:8000)
+                    </div>
+                    <div class="info">
+                        <strong>Alternative:</strong> Try the <a href="demo.html" style="color: #4CAF50;">3D Demo</a> instead!
+                    </div>
+                `;
+            }
+
+            showARInstructions() {
+                const instructions = document.getElementById('instructions');
+                instructions.innerHTML = `
+                    <h2>📱 AR Device Requirements</h2>
+                    <p>AR requires specific device capabilities.</p>
+                    <div class="warning">
+                        <strong>Requirements:</strong><br>
+                        • Device with camera<br>
+                        • HTTPS connection<br>
+                        • WebXR enabled browser<br>
+                        • Sufficient lighting<br>
+                        • Stable surface detection
+                    </div>
+                    <div class="info">
+                        <strong>Try:</strong> <a href="demo.html" style="color: #4CAF50;">3D Demo</a> for testing without AR
+                    </div>
+                `;
+            }
+
+            showHTTPSInstructions() {
+                const instructions = document.getElementById('instructions');
+                instructions.innerHTML = `
+                    <h2>🔒 HTTPS Required</h2>
+                    <p>WebXR requires secure connection (HTTPS).</p>
+                    <div class="warning">
+                        <strong>Solutions:</strong><br>
+                        1. Use localhost (http://localhost:8000)<br>
+                        2. Run local server with HTTPS<br>
+                        3. Deploy to GitHub Pages<br>
+                        4. Use ngrok for HTTPS tunnel
+                    </div>
+                    <div class="info">
+                        <strong>Quick Fix:</strong> <a href="demo.html" style="color: #4CAF50;">Try 3D Demo</a> (works without HTTPS)
+                    </div>
+                `;
+            }
+
+            createARButton() {
+                const button = document.createElement('button');
+                button.innerHTML = 'ENTER AR';
+                button.style.cssText = `
+                    position: absolute;
+                    bottom: 20px;
+                    right: 20px;
+                    background: #4CAF50;
+                    color: white;
+                    border: none;
+                    padding: 15px 30px;
+                    border-radius: 10px;
+                    cursor: pointer;
+                    font-size: 16px;
+                    z-index: 1001;
+                `;
+                
+                button.addEventListener('click', async () => {
+                    try {
+                        const session = await navigator.xr.requestSession('immersive-ar', {
+                            requiredFeatures: ['local', 'hit-test'],
+                            optionalFeatures: ['dom-overlay'],
+                            domOverlay: { root: document.body }
+                        });
+                        
+                        await this.renderer.xr.setSession(session);
+                        this.setupHitTest(session);
+                    } catch (error) {
+                        console.error('Failed to start AR session:', error);
+                        this.updateStatus('Failed to start AR session');
+                    }
+                });
+
+                return button;
+            }
+
+            async setupHitTest(session) {
+                const referenceSpace = await session.requestReferenceSpace('viewer');
+                const hitTestSource = await session.requestHitTestSource({ space: referenceSpace });
+                
+                this.hitTestSource = hitTestSource;
+                this.hitTestSourceRequested = true;
+
+                // Handle controller
+                this.controller = this.renderer.xr.getController(0);
+                this.controller.addEventListener('select', () => {
+                    if (this.reticle.visible) {
+                        this.addObjectAtReticle();
+                    }
+                });
+                this.scene.add(this.controller);
+            }
+
+            addObjectAtReticle() {
+                const position = new THREE.Vector3();
+                const quaternion = new THREE.Quaternion();
+                const scale = new THREE.Vector3();
+                
+                this.reticle.matrix.decompose(position, quaternion, scale);
+                
+                // Add a random object
+                const randomType = Math.random() > 0.5 ? 'cube' : 'sphere';
+                if (randomType === 'cube') {
+                    this.addCubeAtPosition(position);
+                } else {
+                    this.addSphereAtPosition(position);
+                }
+            }
+
+            addCube() {
+                if (!this.isARSession) return;
+                
+                // Add cube at center
+                const position = new THREE.Vector3(0, 0, -1);
+                this.addCubeAtPosition(position);
+            }
+
+            addCubeAtPosition(position) {
+                const geometry = new THREE.BoxGeometry(0.2, 0.2, 0.2);
+                const material = new THREE.MeshLambertMaterial({ 
+                    color: Math.random() * 0xffffff,
+                    transparent: true,
+                    opacity: 0.9
+                });
+                const cube = new THREE.Mesh(geometry, material);
+                cube.position.copy(position);
+                cube.castShadow = true;
+                cube.receiveShadow = true;
+                
+                // Add interaction
+                this.addObjectInteraction(cube);
+                
+                this.scene.add(cube);
+                this.arObjects.push(cube);
+                
+                this.updateStatus(`Added cube. Total objects: ${this.arObjects.length}`);
+            }
+
+            addSphere() {
+                if (!this.isARSession) return;
+                
+                // Add sphere at center
+                const position = new THREE.Vector3(0, 0, -1);
+                this.addSphereAtPosition(position);
+            }
+
+            addSphereAtPosition(position) {
+                const geometry = new THREE.SphereGeometry(0.1, 32, 32);
+                const material = new THREE.MeshLambertMaterial({ 
+                    color: Math.random() * 0xffffff,
+                    transparent: true,
+                    opacity: 0.9
+                });
+                const sphere = new THREE.Mesh(geometry, material);
+                sphere.position.copy(position);
+                sphere.castShadow = true;
+                sphere.receiveShadow = true;
+                
+                // Add interaction
+                this.addObjectInteraction(sphere);
+                
+                this.scene.add(sphere);
+                this.arObjects.push(sphere);
+                
+                this.updateStatus(`Added sphere. Total objects: ${this.arObjects.length}`);
+            }
+
+            addObjectInteraction(object) {
+                let isSelected = false;
+                let originalScale = object.scale.clone();
+                
+                // Add click interaction
+                object.userData = { 
+                    isInteractive: true,
+                    onClick: () => {
+                        isSelected = !isSelected;
+                        if (isSelected) {
+                            object.scale.multiplyScalar(1.2);
+                            object.material.emissive.setHex(0x444444);
+                        } else {
+                            object.scale.copy(originalScale);
+                            object.material.emissive.setHex(0x000000);
+                        }
+                    }
+                };
+
+                // Add hover effect
+                object.material.emissive.setHex(0x000000);
+            }
+
+            clearObjects() {
+                this.arObjects.forEach(obj => {
+                    this.scene.remove(obj);
+                });
+                this.arObjects = [];
+                this.updateStatus('All objects cleared');
+            }
+
+            updateStatus(message) {
+                document.getElementById('status-text').textContent = message;
+                console.log('AR Status:', message);
+            }
+
+            updateControls(enabled) {
+                const buttons = ['add-cube-btn', 'add-sphere-btn', 'clear-objects-btn'];
+                buttons.forEach(btnId => {
+                    document.getElementById(btnId).disabled = !enabled;
+                });
+            }
+
+            setupUI() {
+                // Add objects buttons
+                document.getElementById('add-cube-btn').addEventListener('click', () => {
+                    this.addCube();
+                });
+
+                document.getElementById('add-sphere-btn').addEventListener('click', () => {
+                    this.addSphere();
+                });
+
+                document.getElementById('clear-objects-btn').addEventListener('click', () => {
+                    this.clearObjects();
+                });
+            }
+
+            animate() {
+                this.renderer.setAnimationLoop(() => {
+                    if (this.isARSession && this.hitTestSource) {
+                        this.updateReticle();
+                    }
+                    this.renderer.render(this.scene, this.camera);
+                });
+            }
+
+            updateReticle() {
+                const referenceSpace = this.renderer.xr.getReferenceSpace();
+                const frame = this.renderer.xr.getFrame();
+                
+                if (this.hitTestSource) {
+                    const hitTestResults = frame.getHitTestResults(this.hitTestSource);
+                    
+                    if (hitTestResults.length > 0) {
+                        const hit = hitTestResults[0];
+                        this.reticle.visible = true;
+                        this.reticle.matrix.fromArray(hit.getPose(referenceSpace).transform.matrix);
+                    } else {
+                        this.reticle.visible = false;
+                    }
+                }
+            }
+        }
+
+        // Initialize the AR app when the page loads
+        document.addEventListener('DOMContentLoaded', () => {
+            new ARApp();
+        });
+
+        // Handle device orientation for mobile
+        window.addEventListener('orientationchange', () => {
+            setTimeout(() => {
+                window.dispatchEvent(new Event('resize'));
+            }, 100);
+        });
+    </script>
+</body>
+</html>
