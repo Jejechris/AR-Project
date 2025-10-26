@@ -23,11 +23,18 @@ node build.js
 .\build.bat
 ```
 
+### ⚙️ Vercel Configuration
+
+Project menggunakan `vercel.json` dengan konfigurasi:
+- **Rewrites**: `/ar` → `ar-standalone.html`, `/demo` → `demo.html`
+- **Headers**: Security headers untuk WebXR
+- **No Routes**: Menggunakan rewrites untuk menghindari konflik
+
 ### 🌐 Deployment URLs
 Setelah deploy ke Vercel:
 - **Main App**: `https://your-app.vercel.app/`
-- **AR App**: `https://your-app.vercel.app/ar-standalone.html`
-- **Demo**: `https://your-app.vercel.app/demo.html`
+- **AR App**: `https://your-app.vercel.app/ar-standalone.html` atau `https://your-app.vercel.app/ar`
+- **Demo**: `https://your-app.vercel.app/demo.html` atau `https://your-app.vercel.app/demo`
 
 ### ⚠️ Important Notes
 

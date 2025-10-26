@@ -1,0 +1,12 @@
+{
+  "rewrites": [
+    {
+      "source": "/ar",
+      "destination": "/ar-standalone.html"
+    },
+    {
+      "source": "/demo",
+      "destination": "/demo.html"
+    }
+  ]
+}

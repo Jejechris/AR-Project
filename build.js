@@ -17,7 +17,10 @@ const filesToCopy = [
     'ar-app.js',
     'README.md',
     'QUICKSTART.md',
-    'TROUBLESHOOTING.md'
+    'TROUBLESHOOTING.md',
+    'DEPLOYMENT.md',
+    'VERCEL-TROUBLESHOOTING.md',
+    'vercel.json'
 ];
 
 filesToCopy.forEach(file => {

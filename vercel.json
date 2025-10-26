@@ -1,40 +1,14 @@
 {
   "version": 2,
   "name": "ar-project",
-  "builds": [
+  "rewrites": [
     {
-      "src": "index.html",
-      "use": "@vercel/static"
+      "source": "/ar",
+      "destination": "/ar-standalone.html"
     },
     {
-      "src": "ar-standalone.html",
-      "use": "@vercel/static"
-    },
-    {
-      "src": "demo.html",
-      "use": "@vercel/static"
-    },
-    {
-      "src": "ar-app.js",
-      "use": "@vercel/static"
-    }
-  ],
-  "routes": [
-    {
-      "src": "/",
-      "dest": "/index.html"
-    },
-    {
-      "src": "/ar",
-      "dest": "/ar-standalone.html"
-    },
-    {
-      "src": "/demo",
-      "dest": "/demo.html"
-    },
-    {
-      "src": "/(.*)",
-      "dest": "/$1"
+      "source": "/demo", 
+      "destination": "/demo.html"
     }
   ],
   "headers": [
@@ -46,7 +20,7 @@
           "value": "nosniff"
         },
         {
-          "key": "X-Frame-Options",
+          "key": "X-Frame-Options", 
           "value": "DENY"
         },
         {
