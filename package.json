@@ -1,0 +1,41 @@
+{
+  "name": "ar-project",
+  "version": "1.0.0",
+  "description": "Augmented Reality project using WebXR and Three.js",
+  "main": "index.html",
+  "scripts": {
+    "start": "npx serve . -p 8000",
+    "dev": "npx live-server --port=8000 --host=localhost",
+    "https": "node https-server.js",
+    "build": "echo 'No build process needed for this project'",
+    "test": "echo 'No tests specified'"
+  },
+  "keywords": [
+    "ar",
+    "augmented-reality",
+    "webxr",
+    "three.js",
+    "javascript",
+    "3d",
+    "webgl"
+  ],
+  "author": "AR Project Developer",
+  "license": "MIT",
+  "devDependencies": {
+    "serve": "^14.2.0",
+    "live-server": "^1.2.2",
+    "selfsigned": "^2.1.1"
+  },
+  "dependencies": {},
+  "engines": {
+    "node": ">=14.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/your-username/ar-project.git"
+  },
+  "bugs": {
+    "url": "https://github.com/your-username/ar-project/issues"
+  },
+  "homepage": "https://github.com/your-username/ar-project#readme"
+}
